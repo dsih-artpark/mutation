@@ -34,8 +34,36 @@ def run(ctx: RunContext, bam: Path, reference: Path) -> Path:
         # it here means a failure is attributed to `variant` instead of to no
         # stage at all, and no downstream stage has to know which caller ran.
         vcf = ensure_indexed_vcf(ctx, vcf)
+        _set_sample_name(ctx, vcf)
 
     return vcf
+
+
+def _set_sample_name(ctx: RunContext, vcf: Path) -> None:
+    """Rename the VCF's sample column to `sample_name`, or the run id.
+
+    Each caller picks its own name -- Clair3 and Medaka write SAMPLE, bcftools
+    takes it from the BAM -- so renaming once here, after calling, gives the
+    same result whichever ran. Only the #CHROM header line changes; the file
+    keeps its path so consensus, annotation and the artifact are unaffected.
+    """
+    name = str(ctx.param("sample_name", "") or "").strip() or ctx.run_id
+
+    listed = ctx.work_dir / "vcf_samples.txt"
+    ctx.run(specs.BCFTOOLS, ["bcftools", "query", "-l", str(vcf)], stdout_path=listed)
+    samples = [line for line in listed.read_text().splitlines() if line.strip()]
+    if len(samples) != 1:
+        # A sites-only VCF has no sample column to rename; more than one would
+        # make a single name ambiguous. Leave either untouched.
+        ctx.log(f"[variant] sample name not set: VCF has {len(samples)} sample columns")
+        return
+
+    names = ctx.work_dir / "vcf_sample_name.txt"
+    names.write_text(name + "\n")
+    renamed = vcf.with_name("renamed." + vcf.name)
+    ctx.run(specs.BCFTOOLS, ["bcftools", "reheader", "-s", str(names), "-o", str(renamed), str(vcf)])
+    renamed.replace(vcf)
+    ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(vcf)])
 
 
 # ---------------------------------------------------------------- bcftools
