@@ -14,6 +14,10 @@ def run(ctx: RunContext, r1: Path, r2: Path, reference: Path) -> Path:
     bam = ctx.work_dir / "alignment.sorted.bam"
     n_threads = threads(ctx, specs.ALIGN.cpus)
 
+    # The read group's SM tag is what bcftools and FreeBayes write as the VCF
+    # sample name. The schema pattern keeps it free of tabs and shell syntax.
+    sample_name = str(ctx.param("sample_name", "") or "").strip() or ctx.run_id
+
     with ctx.stage("align"):
         prefix = ctx.work_dir / "reference.bwa"
         ctx.run(specs.ALIGN, ["bwa", "index", "-p", str(prefix), str(reference)])
@@ -22,7 +26,7 @@ def run(ctx: RunContext, r1: Path, r2: Path, reference: Path) -> Path:
             sh('bwa mem -t "$T" -R "$RG" "$IDX" "$R1" "$R2" '
                '| samtools sort -@ "$T" -m "$SORTMEM" -o "$BAM"'),
             env={
-                "T": str(n_threads), "RG": "@RG\\tID:illumina\\tSM:sample\\tPL:ILLUMINA",
+                "T": str(n_threads), "RG": f"@RG\\tID:illumina\\tSM:{sample_name}\\tPL:ILLUMINA",
                 "IDX": str(prefix), "R1": str(r1), "R2": str(r2), "BAM": str(bam),
                 "SORTMEM": f"{max(128, int(specs.ALIGN.memory_gb * 512 / n_threads))}M",
             },

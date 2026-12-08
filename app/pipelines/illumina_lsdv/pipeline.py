@@ -12,7 +12,7 @@ from .common import prepare_reference
 
 class IlluminaLsdvPipeline(Pipeline):
     id = "illumina-lsdv"
-    version = "1.0.0"
+    version = "1.1.0"
     display_name = "Illumina — LSDV"
     description = (
         "Paired-end Illumina FASTQ analysis for LSDV: fastp read QC, BWA "
@@ -50,6 +50,10 @@ class IlluminaLsdvPipeline(Pipeline):
                         "title": "Threads", "description": "Requested CPU threads, capped by each stage allocation."},
             "reference": {"type": "string", "default": "lsdv_reference_sequence.fasta",
                           "title": "Reference genome", "description": "Reference FASTA filename in the shared references directory."},
+            "sample_name": {"type": "string", "default": "", "pattern": "^[A-Za-z0-9._-]{0,64}$",
+                            "title": "Sample name",
+                            "description": "Written as the sample column in the VCF. "
+                                           "Letters, digits, '.', '_' and '-' only. Empty = run id."},
             "fastp": {"type": "object", "additionalProperties": False, "title": "fastp settings",
                       "description": "Read quality and length thresholds used by fastp.", "properties": {
                           "qualified_quality_phred": {"type": "integer", "minimum": 0, "maximum": 40, "default": 20},
