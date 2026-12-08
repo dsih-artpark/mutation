@@ -19,7 +19,7 @@ prepare → qc → align → primer → variant → consensus → annotate → v
 | `qc` | NanoPlot or fastp (+ NanoFilt) | QC report |
 | `align` | minimap2 → samtools | sorted BAM |
 | `primer` | ARTIC align_trim or BAMClipper (optional) | primer-trimmed BAM |
-| `variant` | Clair3 (default), Medaka or bcftools | VCF (sample column renamed to `sample_name`) |
+| `variant` | Clair3 (default), Medaka or bcftools | VCF with every call labelled PASS/LowQual, sample column renamed to `sample_name` |
 | `consensus` | bcftools (default) or Medaka | consensus FASTA, low-depth regions masked with `N` |
 | `annotate` | snpEff (LSDV) | `annotated.vcf` |
 | `visualise` | Plotly | `visualization.html` |
@@ -30,6 +30,22 @@ prepare → qc → align → primer → variant → consensus → annotate → v
 ## 🏷️ Sample Name in the VCF
 
 Each caller writes its own sample name (Clair3 and Medaka `SAMPLE`, bcftools the BAM file name). After calling, `bcftools reheader` renames the sample column to `sample_name`, or to the run id when it is empty. Only the `#CHROM` header line changes. A VCF without exactly one sample column is left untouched.
+
+---
+
+## ✅ Variant Filter (PASS / LowQual)
+
+Every call is labelled `PASS` or `LowQual` in the VCF `FILTER` column. Nothing is removed: the published VCF, annotation and report keep every call, but **only `PASS` calls go into the bcftools consensus**.
+
+| Caller | PASS rule |
+|---|---|
+| `clair3` | Clair3's own labels (kept as written) |
+| `medaka` | Medaka's own labels (it marks its calls `PASS`) |
+| `bcftools` | `QUAL >= 20` (fixed), applied with `bcftools filter -s LowQual` |
+
+The Medaka consensus does not use the VCF, so the filter does not affect it. The report shows the rule and `X called, Y PASS`.
+
+Example (barcode15): Clair3 178 PASS / 9 LowQual; bcftools 288 PASS / 53 LowQual; Medaka 211 PASS.
 
 ---
 
@@ -85,5 +101,5 @@ make smoke PIPELINE=ont-lsdv INPUT=data/barcode15.fastq.gz \
 
 | Version | Change |
 |---|---|
-| `1.4.0` | Low-depth `N` masking in the consensus (`consensus.min_depth`, default 20) for both bcftools and Medaka. |
+| `1.4.0` | Low-depth `N` masking in the consensus (`consensus.min_depth`, default 20) for both bcftools and Medaka. PASS/LowQual labels for every call (bcftools: `QUAL >= 20`); only PASS calls enter the bcftools consensus. |
 | `1.3.0` | `sample_name` written to the VCF sample column. |

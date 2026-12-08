@@ -182,7 +182,9 @@ class OntLsdvPipeline(Pipeline):
                         "default": "clair3",
                         "description": "Clair3 and Medaka run neural-network inference on CPU "
                                        "and are substantially slower than bcftools. Clair3 is "
-                                       "the default: it trades runtime for accuracy.",
+                                       "the default: it trades runtime for accuracy. PASS rule: "
+                                       "Clair3 and Medaka use their own labels; bcftools QUAL>=20. "
+                                       "Only PASS calls enter the bcftools consensus.",
                     },
                 },
             },
@@ -300,6 +302,7 @@ class OntLsdvPipeline(Pipeline):
         ctx.set_variants(rows)
         for key, value in summarise(rows).items():
             ctx.metric(key, value)
+        ctx.metric("variant_count_pass", sum(1 for row in rows if row.get("filter") == "PASS"))
 
         # Downstream of the annotated rows only; a plotting failure is logged
         # rather than allowed to fail a run whose science already succeeded.

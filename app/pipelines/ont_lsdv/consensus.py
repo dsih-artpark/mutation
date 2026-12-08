@@ -55,7 +55,14 @@ def _bcftools(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path:
         ctx.metric("consensus_masked_positions", masked)
         ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads")
 
-    argv.append(str(vcf))
+    # Only PASS calls go into the consensus. Every call is labelled by now
+    # (Clair3/Medaka themselves, bcftools by the variant stage), and LowQual
+    # calls stay in the published VCF for review.
+    pass_vcf = ctx.work_dir / "variants.pass.vcf.gz"
+    ctx.run(specs.BCFTOOLS, ["bcftools", "view", "-f", "PASS", "-Oz", "-o", str(pass_vcf), str(vcf)])
+    ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(pass_vcf)])
+
+    argv.append(str(pass_vcf))
     ctx.run(specs.BCFTOOLS, argv, stdout_path=output)
     return output
 
