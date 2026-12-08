@@ -18,7 +18,7 @@ from . import align, annotate, common, consensus, primer, qc, report, variant, v
 
 class OntLsdvPipeline(Pipeline):
     id = "ont-lsdv"
-    version = "1.3.0"
+    version = "1.4.0"
     display_name = "Oxford Nanopore — LSDV"
     description = (
         "Nanopore FASTQ through QC, minimap2 alignment, optional primer "
@@ -242,6 +242,11 @@ class OntLsdvPipeline(Pipeline):
                 "properties": {
                     "tool": {
                         "type": "string", "enum": ["bcftools", "medaka"], "default": "bcftools"},
+                    "min_depth": {
+                        "type": "integer", "minimum": 0, "default": 20,
+                        "title": "Minimum depth for consensus masking",
+                        "description": "Positions with coverage below this are masked with N. 0 = off.",
+                    },
                 },
             },
 

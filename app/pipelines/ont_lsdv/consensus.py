@@ -15,7 +15,7 @@ def run(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path | None:
 
     with ctx.stage("consensus"):
         if tool == "bcftools":
-            consensus = _bcftools(ctx, vcf, reference)
+            consensus = _bcftools(ctx, bam, vcf, reference)
         elif tool == "medaka":
             consensus = _medaka(ctx, bam, reference)
         else:
@@ -28,18 +28,35 @@ def run(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path | None:
     return ctx.artifact(consensus, kind="consensus", label="Consensus sequence")
 
 
-def _bcftools(ctx: RunContext, vcf: Path, reference: Path) -> Path:
+def _bcftools(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path:
     # `vcf` arrives bgzip-compressed and indexed: the pipeline normalises the
     # caller's output once, before any stage reads it. bcftools consensus
     # accepts nothing else, and the original handed it a plain .vcf on the
     # Medaka path, so consensus generation only ever worked under bcftools.
     output = ctx.work_dir / "consensus.fasta"
+    mask_bed = ctx.work_dir / "low_depth_mask.bed"
+    min_depth = _min_depth(ctx)
 
-    ctx.run(
-        specs.BCFTOOLS,
-        sh('bcftools consensus -f "$REF" "$VCF" > "$OUT"'),
-        env={"REF": str(reference), "VCF": str(vcf), "OUT": str(output)},
-    )
+    argv = ["bcftools", "consensus", "-f", str(reference)]
+    if min_depth > 0:
+        # Masking during consensus, not after it: bcftools reads the mask in
+        # reference coordinates while it applies the variants, so an indel
+        # upstream cannot shift the N onto the wrong bases.
+        ctx.run(
+            specs.BCFTOOLS,
+            sh('samtools depth -aa -J -d 0 "$BAM" '
+               '| awk -v min="$MIN_DEPTH" \'$3 < min { print $1 "\\t" ($2 - 1) "\\t" $2 }\' '
+               '> "$MASK"'),
+            env={"BAM": str(bam), "MIN_DEPTH": str(min_depth), "MASK": str(mask_bed)},
+        )
+        masked = sum(1 for line in mask_bed.read_text(errors="replace").splitlines() if line.strip())
+        if masked:
+            argv += ["-m", str(mask_bed)]
+        ctx.metric("consensus_masked_positions", masked)
+        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads")
+
+    argv.append(str(vcf))
+    ctx.run(specs.BCFTOOLS, argv, stdout_path=output)
     return output
 
 
@@ -64,8 +81,30 @@ def _medaka(ctx: RunContext, bam: Path, reference: Path) -> Path:
     else:
         ctx.run(specs.MEDAKA, medaka_inference_argv(ctx, bam, predictions))
 
-    ctx.run(specs.MEDAKA, ["medaka", "sequence", str(predictions), str(reference), str(output)])
+    argv = ["medaka", "sequence"]
+    min_depth = _min_depth(ctx)
+    if min_depth > 0:
+        # Medaka checks depth per reference column before it stitches the
+        # sequence, so indels cannot shift the N. Without --fill_char the
+        # low-depth sites would be filled with reference bases instead.
+        # Medaka counts only reads with MAPQ >= 1, so at LSDV's terminal
+        # repeats it masks more than the bcftools path does.
+        argv += ["--min_depth", str(min_depth), "--fill_char", "N"]
+        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads (Medaka depth, MAPQ >= 1)")
+    ctx.run(specs.MEDAKA, argv + [str(predictions), str(reference), str(output)])
+    if min_depth > 0:
+        sequence = "".join(line.strip() for line in output.read_text(errors="replace").splitlines()
+                           if not line.startswith(">"))
+        ctx.metric("consensus_masked_positions", sequence.upper().count("N"))
     return output
+
+
+def _min_depth(ctx: RunContext) -> int:
+    min_depth = int(ctx.param("consensus.min_depth", 20))
+    ctx.metric("consensus_min_depth_mask", min_depth)
+    if min_depth <= 0:
+        ctx.metric("consensus_mask_note", "masking off (min depth = 0)")
+    return min_depth
 
 
 def _record_consensus_metrics(ctx: RunContext, consensus: Path) -> None:
