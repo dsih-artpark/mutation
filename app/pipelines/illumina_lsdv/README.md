@@ -75,7 +75,7 @@ Raw Paired FASTQ (R1 + R2)
 - **Functionality**:
   - Builds the BWA index (`.bwt`, `.pac`, `.ann`, `.amb`, `.sa`) in the work directory on every run (seconds for the 151 kbp genome).
   - Aligns clean paired reads against the indexed LSDV genome.
-  - Adds Illumina read group headers (`@RG\tID:illumina\tSM:sample\tPL:ILLUMINA`).
+  - Adds Illumina read group headers (`@RG\tID:illumina\tSM:<sample_name>\tPL:ILLUMINA`); `SM` becomes the sample name in the VCF (see *Sample Name in the VCF* below).
   - Streams SAM directly into `samtools sort` to produce coordinate-sorted `alignment.sorted.bam`.
   - Indexes BAM (`.bai`) and calculates alignment rates via `samtools flagstat` and per-contig coverage via `samtools coverage`.
 - **Tracked Metrics**: `reads_total`, `reads_mapped`, `reads_mapped_percent`, `aligner: "bwa"`.
@@ -202,6 +202,7 @@ The following benchmarks demonstrate real results obtained across different tool
 | :--- | :---: | :---: | :---: | :--- |
 | `threads` | integer | `4` | 1 – 16 | Number of CPU threads allocated to pipeline stages |
 | `reference` | string | `"lsdv_reference_sequence.fasta"` | Filename | Reference FASTA filename in the shared references directory |
+| `sample_name` | string | `""` | letters, digits, `.` `_` `-` (max 64) | Sample name written to the VCF; empty = run id |
 | `fastp.qualified_quality_phred` | integer | `20` | 0 – 40 | Minimum Phred quality score for fastp read filtering (Q20 = 99%) |
 | `fastp.length_required` | integer | `50` | $\ge 1$ | Minimum read length in bp after quality trimming |
 | `fastp.detect_adapter_for_pe` | boolean | `true` | true / false | Automatically detect and clip paired-end Illumina adapters |
@@ -215,6 +216,31 @@ The following benchmarks demonstrate real results obtained across different tool
 | `consensus.min_af` | float | `0.5` | 0.0 – 1.0 | **LoFreq only**: calls at or above this allele frequency are marked PASS |
 | `consensus.min_depth` | integer | `10` | $\ge 0$ | Positions with depth below this are masked with `N`; `0` = off |
 | `visualization.enabled` | boolean | `true` | true / false | Generate interactive Plotly HTML report |
+
+---
+
+## 🏷️ Sample Name in the VCF
+
+The last column of the VCF `#CHROM` line is the **sample name**. BWA writes it into the BAM read group (`SM:` tag), and the variant caller copies it into the VCF.
+
+* **Before 1.1.0** the read group was hardcoded as `SM:sample`, so every VCF said `sample`.
+* **From 1.1.0** the `SM:` tag comes from the `sample_name` parameter:
+  * `sample_name` given → that name is used (Dharini sends the submission's Sample ID).
+  * `sample_name` empty → the **run id** is used, so the VCF stays unique and traceable to its run.
+* Allowed characters: letters, digits, `.`, `_`, `-` (max 64). Spaces and `/` are rejected.
+
+```text
+Before (1.0.0):  #CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO  FORMAT  sample
+After  (1.1.0):  #CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO  FORMAT  S717
+```
+
+| Caller | Sample column in VCF |
+| :--- | :--- |
+| `bcftools` | ✅ `sample_name` (or run id) |
+| `freebayes` | ✅ `sample_name` (or run id) |
+| `lofreq` | ➖ none. LoFreq writes an 8-column VCF (`#CHROM` … `INFO`) with no `FORMAT` or sample columns; allele frequency is reported in `INFO/AF`. This is LoFreq's normal output, so there is no sample name to set. |
+
+The name is carried unchanged into `annotated.vcf`. Variants, PASS/LowQual marking, consensus and masking are not affected.
 
 ---
 

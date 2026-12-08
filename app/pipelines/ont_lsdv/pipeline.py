@@ -18,7 +18,7 @@ from . import align, annotate, common, consensus, primer, qc, report, variant, v
 
 class OntLsdvPipeline(Pipeline):
     id = "ont-lsdv"
-    version = "1.2.0"
+    version = "1.3.0"
     display_name = "Oxford Nanopore — LSDV"
     description = (
         "Nanopore FASTQ through QC, minimap2 alignment, optional primer "
@@ -76,6 +76,12 @@ class OntLsdvPipeline(Pipeline):
                 "type": "string", "default": "lsdv_reference_sequence.fasta",
                 "title": "Reference genome",
                 "description": "Filename within the shared references directory.",
+            },
+            "sample_name": {
+                "type": "string", "default": "", "pattern": "^[A-Za-z0-9._-]{0,64}$",
+                "title": "Sample name",
+                "description": "Written as the sample column in the VCF. "
+                               "Letters, digits, '.', '_' and '-' only. Empty = run id.",
             },
             "keep_alignment": {
                 "type": "boolean", "default": False,
