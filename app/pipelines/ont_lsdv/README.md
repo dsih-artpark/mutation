@@ -4,7 +4,7 @@
 
 * **Reference**: LSDV RefSeq [`NC_003027.1`](https://www.ncbi.nlm.nih.gov/nuccore/NC_003027.1)
 * **Input**: one Nanopore FASTQ (`.fastq`, `.fq`, `.fastq.gz`, `.fq.gz`), plus a primer file when primer trimming is on
-* **Version**: `1.4.0`
+* **Version**: `1.4.1`
 
 ---
 
@@ -43,7 +43,16 @@ Every call is labelled `PASS` or `LowQual` in the VCF `FILTER` column. Nothing i
 | `medaka` | Medaka's own labels (it marks its calls `PASS`) |
 | `bcftools` | `QUAL >= 20` (fixed), applied with `bcftools filter -s LowQual` |
 
-The Medaka consensus does not use the VCF, so the filter does not affect it. The report shows the rule and `X called, Y PASS`.
+The Medaka consensus is built directly from the reads, so the labels are there for review and do not shape it. The report's `Variant filter` line says which applies:
+
+| Caller | Consensus | Note |
+|---|---|---|
+| bcftools | bcftools | `PASS = QUAL >= 20; only PASS used in consensus` |
+| clair3 / medaka | bcftools | `clair3's own PASS/LowQual labels; only PASS used in consensus` |
+| bcftools | medaka | `PASS = QUAL >= 20; labels for review, Medaka builds the consensus from the reads` |
+| clair3 / medaka | medaka | `clair3's own PASS/LowQual labels; for review, Medaka builds the consensus from the reads` |
+
+The report also shows `X called, Y PASS`.
 
 Example (barcode15): Clair3 178 PASS / 9 LowQual; bcftools 288 PASS / 53 LowQual; Medaka 211 PASS.
 
@@ -67,9 +76,14 @@ Both mask **while** building the sequence, in reference coordinates, so an upstr
 | bcftools | 3,100 | 97.94 % |
 | medaka | 4,642 | 96.92 % |
 
-Variants that fall inside a masked region are not applied (the position becomes `N`). `min_depth = 0` turns masking off and gives the same consensus as before 1.4.0.
+Variants that fall inside a masked region are not applied (the position becomes `N`). `min_depth = 0` turns off `N` masking. The bcftools consensus still uses PASS calls only, so it can differ from versions before 1.4.0; the Medaka consensus is the same as before.
 
-The report shows the rule and count, e.g. `Low-depth mask : N = depth < 20 reads (3100 positions masked)`.
+The report shows the rule and count:
+
+| Consensus tool | Report line |
+|---|---|
+| bcftools | `Low-depth mask : N = depth < 20 reads (3100 positions masked)` (positions in the mask) |
+| medaka | `Low-depth mask : N = depth < 20 reads, counted by Medaka (4642 N in consensus)` (every `N` in the output, including gaps with no coverage) |
 
 ---
 
@@ -101,5 +115,6 @@ make smoke PIPELINE=ont-lsdv INPUT=data/barcode15.fastq.gz \
 
 | Version | Change |
 |---|---|
+| `1.4.1` | Report wording: the filter note depends on the consensus tool; the Medaka mask count is reported as `N in consensus`. Unit tests for the filter and mask. |
 | `1.4.0` | Low-depth `N` masking in the consensus (`consensus.min_depth`, default 20) for both bcftools and Medaka. PASS/LowQual labels for every call (bcftools: `QUAL >= 20`); only PASS calls enter the bcftools consensus. |
 | `1.3.0` | `sample_name` written to the VCF sample column. |

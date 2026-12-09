@@ -18,7 +18,7 @@ from . import align, annotate, common, consensus, primer, qc, report, variant, v
 
 class OntLsdvPipeline(Pipeline):
     id = "ont-lsdv"
-    version = "1.4.0"
+    version = "1.4.1"
     display_name = "Oxford Nanopore — LSDV"
     description = (
         "Nanopore FASTQ through QC, minimap2 alignment, optional primer "

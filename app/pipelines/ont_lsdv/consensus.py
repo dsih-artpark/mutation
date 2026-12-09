@@ -97,12 +97,14 @@ def _medaka(ctx: RunContext, bam: Path, reference: Path) -> Path:
         # Medaka counts only reads with MAPQ >= 1, so at LSDV's terminal
         # repeats it masks more than the bcftools path does.
         argv += ["--min_depth", str(min_depth), "--fill_char", "N"]
-        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads (Medaka depth, MAPQ >= 1)")
+        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads, counted by Medaka")
     ctx.run(specs.MEDAKA, argv + [str(predictions), str(reference), str(output)])
     if min_depth > 0:
+        # Every N in the output, which also covers gaps with no coverage at
+        # all -- so it is reported as "N in consensus", not "positions masked".
         sequence = "".join(line.strip() for line in output.read_text(errors="replace").splitlines()
                            if not line.startswith(">"))
-        ctx.metric("consensus_masked_positions", sequence.upper().count("N"))
+        ctx.metric("consensus_n_bases", sequence.upper().count("N"))
     return output
 
 

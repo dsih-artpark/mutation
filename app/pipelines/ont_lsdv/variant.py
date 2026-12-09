@@ -75,8 +75,17 @@ def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
     removed: annotation and the report see every call, the bcftools consensus
     takes only PASS.
     """
+    # The second half of the note says whether the labels shaped the
+    # consensus: the bcftools consensus applies PASS calls only, Medaka builds
+    # its consensus from the reads.
+    if str(ctx.param("consensus.tool", "bcftools")).lower() == "medaka":
+        effect = "labels for review, Medaka builds the consensus from the reads"
+    else:
+        effect = "only PASS used in consensus"
+
     if tool != "bcftools":
-        ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; only PASS used in bcftools consensus")
+        own_effect = effect.replace("labels for review", "for review")
+        ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; {own_effect}")
         return
 
     expr = "QUAL>=20"
@@ -86,7 +95,7 @@ def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
     marked.replace(vcf)
     ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(vcf)])
     ctx.metric("variant_filter", expr)
-    ctx.metric("variant_filter_note", "PASS = QUAL >= 20; only PASS used in bcftools consensus")
+    ctx.metric("variant_filter_note", f"PASS = QUAL >= 20; {effect}")
 
 
 # ---------------------------------------------------------------- bcftools
