@@ -85,7 +85,8 @@ def test_clair3_and_medaka_keep_their_own_labels(tmp_path, tool):
     ("caller", "consensus_tool", "note"),
     [
         ("bcftools", "bcftools", "PASS = QUAL >= 20; only PASS used in consensus"),
-        ("clair3", "bcftools", "clair3's own PASS/LowQual labels; only PASS used in consensus"),
+        ("clair3", "bcftools", "clair3's own PASS/LowQual labels; only PASS with AF >= 0.5 used in consensus"),
+        ("medaka", "bcftools", "medaka's own PASS/LowQual labels; only PASS used in consensus"),
         ("bcftools", "medaka",
          "PASS = QUAL >= 20; labels for review, Medaka builds the consensus from the reads"),
         ("clair3", "medaka",
@@ -97,6 +98,14 @@ def test_filter_note_depends_on_the_consensus_tool(tmp_path, caller, consensus_t
     variant._mark(ctx, caller, _vcf(tmp_path))
 
     assert ctx.result.metrics["variant_filter_note"] == note
+
+
+def test_clair3_filter_note_without_af_rule(tmp_path):
+    ctx = FakeContext(tmp_path, {"consensus.min_af": 0})
+    variant._mark(ctx, "clair3", _vcf(tmp_path))
+
+    assert ctx.result.metrics["variant_filter_note"] == \
+        "clair3's own PASS/LowQual labels; only PASS used in consensus"
 
 
 # --------------------------------------------------------- bcftools consensus
@@ -132,6 +141,47 @@ def test_empty_mask_adds_no_mask_option(tmp_path):
     (cmd,) = ctx.ran("bcftools", "consensus")
     assert "-m" not in cmd
     assert ctx.result.metrics["consensus_masked_positions"] == 0
+
+
+# ------------------------------------------- Clair3 allele-frequency filter
+
+def _pass_view(ctx):
+    """The bcftools view that writes the VCF handed to bcftools consensus."""
+    (cmd,) = [c for c in ctx.ran("bcftools", "view", "-f", "PASS") if "-o" in c]
+    return cmd
+
+
+def test_clair3_consensus_needs_af_half_by_default(tmp_path):
+    ctx = FakeContext(tmp_path, {"variant.tool": "clair3"})
+    consensus._bcftools(ctx, tmp_path / "a.bam", _vcf(tmp_path), tmp_path / "ref.fasta")
+
+    view = _pass_view(ctx)
+    assert view[view.index("-i") + 1] == "FMT/AF>=0.5"
+    (count,) = [c for c in ctx.ran("bcftools", "view", "-H") if "-e" in c]
+    assert count[count.index("-e") + 1] == "FMT/AF>=0.5"
+    assert ctx.result.metrics["consensus_min_af"] == 0.5
+    assert ctx.result.metrics["consensus_low_af_skipped"] == 0
+
+
+def test_clair3_min_af_is_configurable(tmp_path):
+    ctx = FakeContext(tmp_path, {"variant.tool": "clair3", "consensus.min_af": 0.7})
+    consensus._bcftools(ctx, tmp_path / "a.bam", _vcf(tmp_path), tmp_path / "ref.fasta")
+
+    view = _pass_view(ctx)
+    assert view[view.index("-i") + 1] == "FMT/AF>=0.7"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"variant.tool": "bcftools"}, {"variant.tool": "medaka"}, {"variant.tool": "clair3", "consensus.min_af": 0}],
+)
+def test_af_filter_only_for_clair3_and_can_be_turned_off(tmp_path, params):
+    ctx = FakeContext(tmp_path, params)
+    consensus._bcftools(ctx, tmp_path / "a.bam", _vcf(tmp_path), tmp_path / "ref.fasta")
+
+    assert "-i" not in _pass_view(ctx)
+    assert ctx.ran("bcftools", "view", "-H") == []
+    assert "consensus_low_af_skipped" not in ctx.result.metrics
 
 
 # ----------------------------------------------------------- Medaka consensus

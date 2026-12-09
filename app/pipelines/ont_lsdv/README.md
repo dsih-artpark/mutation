@@ -48,11 +48,18 @@ The Medaka consensus is built directly from the reads, so the labels are there f
 | Caller | Consensus | Note |
 |---|---|---|
 | bcftools | bcftools | `PASS = QUAL >= 20; only PASS used in consensus` |
-| clair3 / medaka | bcftools | `clair3's own PASS/LowQual labels; only PASS used in consensus` |
+| clair3 | bcftools | `clair3's own PASS/LowQual labels; only PASS with AF >= 0.5 used in consensus` |
+| medaka | bcftools | `medaka's own PASS/LowQual labels; only PASS used in consensus` |
 | bcftools | medaka | `PASS = QUAL >= 20; labels for review, Medaka builds the consensus from the reads` |
 | clair3 / medaka | medaka | `clair3's own PASS/LowQual labels; for review, Medaka builds the consensus from the reads` |
 
 The report also shows `X called, Y PASS`.
+
+### Clair3 + bcftools consensus: minimum allele frequency
+
+Clair3 runs with `--haploid_precise`, which writes every call as `GT 1`, and it labels most calls `PASS` -- including 1-bp homopolymer indels seen in only 8–20% of reads (typical ONT errors). Applying those puts false frameshifts into the consensus. So with Clair3 the bcftools consensus applies a `PASS` call only if `FMT/AF >= consensus.min_af` (default **0.5**). The skipped calls stay in the published VCF; their count is the `consensus_low_af_skipped` metric. `min_af = 0` turns this off. Other callers are unchanged.
+
+Example (barcode15, Clair3): 178 PASS, of which 26 have AF < 0.5 (24 indels) and are no longer applied.
 
 Example (barcode15): Clair3 178 PASS / 9 LowQual; bcftools 288 PASS / 53 LowQual; Medaka 211 PASS.
 
@@ -95,6 +102,7 @@ The report shows the rule and count:
 | `variant.tool` | `clair3` | `clair3`, `medaka` or `bcftools` |
 | `consensus.tool` | `bcftools` | `bcftools` or `medaka` |
 | `consensus.min_depth` | `20` | Positions with depth below this are masked with `N`; `0` = off |
+| `consensus.min_af` | `0.5` | Clair3 + bcftools consensus: apply a PASS call only if `FMT/AF` ≥ this; `0` = off |
 | `primer.enabled` | `false` | Trim primers (needs the primer file for the chosen tool) |
 | `qc.tool` | `nanoplot` | `nanoplot` or `fastp` |
 
@@ -115,6 +123,7 @@ make smoke PIPELINE=ont-lsdv INPUT=data/barcode15.fastq.gz \
 
 | Version | Change |
 |---|---|
+| `1.4.2` | Clair3 + bcftools consensus applies only PASS calls with `FMT/AF >= consensus.min_af` (default 0.5), so low-support ONT indels no longer enter the consensus. |
 | `1.4.1` | Report wording: the filter note depends on the consensus tool; the Medaka mask count is reported as `N in consensus`. Unit tests for the filter and mask. |
 | `1.4.0` | Low-depth `N` masking in the consensus (`consensus.min_depth`, default 20) for both bcftools and Medaka. PASS/LowQual labels for every call (bcftools: `QUAL >= 20`); only PASS calls enter the bcftools consensus. |
 | `1.3.0` | `sample_name` written to the VCF sample column. |

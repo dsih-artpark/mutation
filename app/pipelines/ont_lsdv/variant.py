@@ -7,7 +7,7 @@ from pathlib import Path
 from ...runtime.context import RunContext
 from ...runtime.runner import sh
 from . import specs
-from .common import called_vcf, ensure_indexed_vcf, medaka_inference_argv, threads
+from .common import called_vcf, clair3_min_af, ensure_indexed_vcf, medaka_inference_argv, threads
 
 
 def run(ctx: RunContext, bam: Path, reference: Path) -> Path:
@@ -85,6 +85,9 @@ def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
 
     if tool != "bcftools":
         own_effect = effect.replace("labels for review", "for review")
+        min_af = clair3_min_af(ctx)
+        if tool == "clair3" and own_effect == "only PASS used in consensus" and min_af > 0:
+            own_effect = f"only PASS with AF >= {min_af:g} used in consensus"
         ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; {own_effect}")
         return
 

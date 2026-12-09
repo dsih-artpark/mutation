@@ -18,7 +18,7 @@ from . import align, annotate, common, consensus, primer, qc, report, variant, v
 
 class OntLsdvPipeline(Pipeline):
     id = "ont-lsdv"
-    version = "1.4.1"
+    version = "1.4.2"
     display_name = "Oxford Nanopore — LSDV"
     description = (
         "Nanopore FASTQ through QC, minimap2 alignment, optional primer "
@@ -248,6 +248,12 @@ class OntLsdvPipeline(Pipeline):
                         "type": "integer", "minimum": 0, "default": 20,
                         "title": "Minimum depth for consensus masking",
                         "description": "Positions with coverage below this are masked with N. 0 = off.",
+                    },
+                    "min_af": {
+                        "type": "number", "minimum": 0, "maximum": 1, "default": 0.5,
+                        "title": "Minimum allele frequency for Clair3 calls in the consensus",
+                        "description": "bcftools consensus with Clair3: a PASS call is applied only if at "
+                                       "least this share of reads carries it (FMT/AF). 0 = off.",
                     },
                 },
             },
