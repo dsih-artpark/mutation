@@ -31,7 +31,10 @@ def run(ctx: RunContext) -> Path:
         f"QC              : {ctx.param('qc.tool', 'nanoplot')}",
         f"Alignment       : minimap2",
         f"Variant caller  : {ctx.param('variant.tool', 'clair3')}",
+        f"Variant filter  : {ctx.result.metrics.get('variant_filter_note', 'n/a')}",
+        f"Variants        : {_calls_text(ctx)}",
         f"Consensus       : {ctx.param('consensus.tool', 'bcftools')}",
+        f"Low-depth mask  : {_mask_text(ctx)}",
         f"Annotation      : snpEff",
         "",
         "STAGE OUTCOMES",
@@ -80,3 +83,20 @@ def run(ctx: RunContext) -> Path:
     path = ctx.work_dir / "pipeline_report.txt"
     path.write_text("\n".join(lines) + "\n")
     return ctx.artifact(path, kind="report", label="Pipeline report")
+
+
+def _mask_text(ctx: RunContext) -> str:
+    metrics = ctx.result.metrics
+    note = metrics.get("consensus_mask_note")
+    if not note:
+        return "n/a"
+    if "consensus_masked_positions" in metrics:
+        return f"{note} ({metrics['consensus_masked_positions']} positions masked)"
+    return note
+
+
+def _calls_text(ctx: RunContext) -> str:
+    metrics = ctx.result.metrics
+    if "variant_count_pass" not in metrics:
+        return "n/a"
+    return f"{metrics.get('variant_count', 0)} called, {metrics['variant_count_pass']} PASS"

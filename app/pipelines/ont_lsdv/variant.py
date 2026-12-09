@@ -35,6 +35,7 @@ def run(ctx: RunContext, bam: Path, reference: Path) -> Path:
         # stage at all, and no downstream stage has to know which caller ran.
         vcf = ensure_indexed_vcf(ctx, vcf)
         _set_sample_name(ctx, vcf)
+        _mark(ctx, tool, vcf)
 
     return vcf
 
@@ -64,6 +65,28 @@ def _set_sample_name(ctx: RunContext, vcf: Path) -> None:
     ctx.run(specs.BCFTOOLS, ["bcftools", "reheader", "-s", str(names), "-o", str(renamed), str(vcf)])
     renamed.replace(vcf)
     ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(vcf)])
+
+
+def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
+    """Make sure every call is labelled PASS or LowQual.
+
+    Clair3 and Medaka already write their own labels, which are kept as they
+    are. bcftools writes none ("."), so its calls get a fixed rule. Nothing is
+    removed: annotation and the report see every call, the bcftools consensus
+    takes only PASS.
+    """
+    if tool != "bcftools":
+        ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; only PASS used in bcftools consensus")
+        return
+
+    expr = "QUAL>=20"
+    marked = vcf.with_name("marked." + vcf.name)
+    ctx.run(specs.BCFTOOLS, ["bcftools", "filter", "-s", "LowQual", "-i", expr,
+                             "-Oz", "-o", str(marked), str(vcf)])
+    marked.replace(vcf)
+    ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(vcf)])
+    ctx.metric("variant_filter", expr)
+    ctx.metric("variant_filter_note", "PASS = QUAL >= 20; only PASS used in bcftools consensus")
 
 
 # ---------------------------------------------------------------- bcftools

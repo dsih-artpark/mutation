@@ -18,7 +18,7 @@ from . import align, annotate, common, consensus, primer, qc, report, variant, v
 
 class OntLsdvPipeline(Pipeline):
     id = "ont-lsdv"
-    version = "1.3.0"
+    version = "1.4.0"
     display_name = "Oxford Nanopore — LSDV"
     description = (
         "Nanopore FASTQ through QC, minimap2 alignment, optional primer "
@@ -182,7 +182,9 @@ class OntLsdvPipeline(Pipeline):
                         "default": "clair3",
                         "description": "Clair3 and Medaka run neural-network inference on CPU "
                                        "and are substantially slower than bcftools. Clair3 is "
-                                       "the default: it trades runtime for accuracy.",
+                                       "the default: it trades runtime for accuracy. PASS rule: "
+                                       "Clair3 and Medaka use their own labels; bcftools QUAL>=20. "
+                                       "Only PASS calls enter the bcftools consensus.",
                     },
                 },
             },
@@ -242,6 +244,11 @@ class OntLsdvPipeline(Pipeline):
                 "properties": {
                     "tool": {
                         "type": "string", "enum": ["bcftools", "medaka"], "default": "bcftools"},
+                    "min_depth": {
+                        "type": "integer", "minimum": 0, "default": 20,
+                        "title": "Minimum depth for consensus masking",
+                        "description": "Positions with coverage below this are masked with N. 0 = off.",
+                    },
                 },
             },
 
@@ -295,6 +302,7 @@ class OntLsdvPipeline(Pipeline):
         ctx.set_variants(rows)
         for key, value in summarise(rows).items():
             ctx.metric(key, value)
+        ctx.metric("variant_count_pass", sum(1 for row in rows if row.get("filter") == "PASS"))
 
         # Downstream of the annotated rows only; a plotting failure is logged
         # rather than allowed to fail a run whose science already succeeded.
