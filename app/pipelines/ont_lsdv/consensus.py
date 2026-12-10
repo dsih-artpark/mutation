@@ -7,7 +7,7 @@ from pathlib import Path
 from ...runtime.context import RunContext
 from ...runtime.runner import sh
 from . import specs
-from .common import medaka_inference_argv
+from .common import clair3_min_af, medaka_inference_argv
 
 
 def run(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path | None:
@@ -59,7 +59,21 @@ def _bcftools(ctx: RunContext, bam: Path, vcf: Path, reference: Path) -> Path:
     # (Clair3/Medaka themselves, bcftools by the variant stage), and LowQual
     # calls stay in the published VCF for review.
     pass_vcf = ctx.work_dir / "variants.pass.vcf.gz"
-    ctx.run(specs.BCFTOOLS, ["bcftools", "view", "-f", "PASS", "-Oz", "-o", str(pass_vcf), str(vcf)])
+    view = ["bcftools", "view", "-f", "PASS"]
+    caller = str(ctx.param("variant.tool", "clair3")).lower()
+    min_af = clair3_min_af(ctx)
+    if caller == "clair3" and min_af > 0:
+        # Clair3 also labels PASS the minority calls it forces to GT 1, so a
+        # PASS call must be backed by enough of the reads as well. The skipped
+        # calls stay in the published VCF.
+        ctx.metric("consensus_min_af", min_af)
+        skipped = ctx.work_dir / "variants.low_af.txt"
+        ctx.run(specs.BCFTOOLS, ["bcftools", "view", "-H", "-f", "PASS", "-e", f"FMT/AF>={min_af:g}",
+                                 str(vcf)], stdout_path=skipped)
+        ctx.metric("consensus_low_af_skipped",
+                   sum(1 for line in skipped.read_text(errors="replace").splitlines() if line.strip()))
+        view += ["-i", f"FMT/AF>={min_af:g}"]
+    ctx.run(specs.BCFTOOLS, view + ["-Oz", "-o", str(pass_vcf), str(vcf)])
     ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(pass_vcf)])
 
     argv.append(str(pass_vcf))
@@ -97,12 +111,14 @@ def _medaka(ctx: RunContext, bam: Path, reference: Path) -> Path:
         # Medaka counts only reads with MAPQ >= 1, so at LSDV's terminal
         # repeats it masks more than the bcftools path does.
         argv += ["--min_depth", str(min_depth), "--fill_char", "N"]
-        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads (Medaka depth, MAPQ >= 1)")
+        ctx.metric("consensus_mask_note", f"N = depth < {min_depth} reads, counted by Medaka")
     ctx.run(specs.MEDAKA, argv + [str(predictions), str(reference), str(output)])
     if min_depth > 0:
+        # Every N in the output, which also covers gaps with no coverage at
+        # all -- so it is reported as "N in consensus", not "positions masked".
         sequence = "".join(line.strip() for line in output.read_text(errors="replace").splitlines()
                            if not line.startswith(">"))
-        ctx.metric("consensus_masked_positions", sequence.upper().count("N"))
+        ctx.metric("consensus_n_bases", sequence.upper().count("N"))
     return output
 
 

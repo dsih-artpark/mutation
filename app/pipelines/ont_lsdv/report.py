@@ -92,6 +92,8 @@ def _mask_text(ctx: RunContext) -> str:
         return "n/a"
     if "consensus_masked_positions" in metrics:
         return f"{note} ({metrics['consensus_masked_positions']} positions masked)"
+    if "consensus_n_bases" in metrics:
+        return f"{note} ({metrics['consensus_n_bases']} N in consensus)"
     return note
 
 

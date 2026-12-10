@@ -103,3 +103,15 @@ def threads(ctx: RunContext, cap: int) -> int:
     """Requested thread count, clamped to what the stage's CPU allocation can
     actually deliver. Oversubscribing a capped container makes tools slower."""
     return max(1, min(int(ctx.param("threads", 4)), cap))
+
+
+def clair3_min_af(ctx: RunContext) -> float:
+    """Read share an alt allele needs before the bcftools consensus applies a
+    Clair3 call (0 = off).
+
+    Clair3 runs with --haploid_precise, which writes every call as GT 1 and
+    labels most of them PASS -- including 1-bp homopolymer indels seen in only
+    8-20% of reads. Applying those puts false frameshifts into the consensus,
+    so the consensus also requires FMT/AF, which Clair3 writes per call.
+    """
+    return float(ctx.param("consensus.min_af", 0.5))

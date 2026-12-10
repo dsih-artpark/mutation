@@ -7,7 +7,7 @@ from pathlib import Path
 from ...runtime.context import RunContext
 from ...runtime.runner import sh
 from . import specs
-from .common import called_vcf, ensure_indexed_vcf, medaka_inference_argv, threads
+from .common import called_vcf, clair3_min_af, ensure_indexed_vcf, medaka_inference_argv, threads
 
 
 def run(ctx: RunContext, bam: Path, reference: Path) -> Path:
@@ -75,8 +75,20 @@ def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
     removed: annotation and the report see every call, the bcftools consensus
     takes only PASS.
     """
+    # The second half of the note says whether the labels shaped the
+    # consensus: the bcftools consensus applies PASS calls only, Medaka builds
+    # its consensus from the reads.
+    if str(ctx.param("consensus.tool", "bcftools")).lower() == "medaka":
+        effect = "labels for review, Medaka builds the consensus from the reads"
+    else:
+        effect = "only PASS used in consensus"
+
     if tool != "bcftools":
-        ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; only PASS used in bcftools consensus")
+        own_effect = effect.replace("labels for review", "for review")
+        min_af = clair3_min_af(ctx)
+        if tool == "clair3" and own_effect == "only PASS used in consensus" and min_af > 0:
+            own_effect = f"only PASS with AF >= {min_af:g} used in consensus"
+        ctx.metric("variant_filter_note", f"{tool}'s own PASS/LowQual labels; {own_effect}")
         return
 
     expr = "QUAL>=20"
@@ -86,7 +98,7 @@ def _mark(ctx: RunContext, tool: str, vcf: Path) -> None:
     marked.replace(vcf)
     ctx.run(specs.BCFTOOLS, ["bcftools", "index", "-f", "-t", str(vcf)])
     ctx.metric("variant_filter", expr)
-    ctx.metric("variant_filter_note", "PASS = QUAL >= 20; only PASS used in bcftools consensus")
+    ctx.metric("variant_filter_note", f"PASS = QUAL >= 20; {effect}")
 
 
 # ---------------------------------------------------------------- bcftools
