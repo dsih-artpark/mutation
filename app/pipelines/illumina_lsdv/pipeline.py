@@ -90,6 +90,17 @@ class IlluminaLsdvPipeline(Pipeline):
         },
     }
 
+    sample_metadata = {
+        "fields": [
+            {"key": "state", "label": "State", "type": "state"},
+            {"key": "district", "label": "District", "type": "district"},
+            {"key": "collection_date", "label": "Collection date", "type": "date"},
+            {"key": "latitude", "label": "Latitude", "type": "number"},
+            {"key": "longitude", "label": "Longitude", "type": "number"},
+        ],
+        "required": [],
+    }
+
     def run(self, ctx: RunContext) -> RunResult:
         read2 = ctx.extra_input("read2")
         if not read2 or not read2.is_file():

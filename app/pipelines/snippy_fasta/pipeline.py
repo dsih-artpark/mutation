@@ -68,6 +68,23 @@ class SnippyFastaPipeline(Pipeline):
         },
     }
 
+    sample_metadata = {
+        "fields": [
+            {"key": "state", "label": "State", "type": "state"},
+            {"key": "district", "label": "District", "type": "district"},
+            {"key": "collection_date", "label": "Collection date", "type": "date"},
+            {"key": "latitude", "label": "Latitude", "type": "number"},
+            {"key": "longitude", "label": "Longitude", "type": "number"},
+        ],
+        "required": [],
+    }
+
+    # An assembly is small and finishes in seconds, so several in one
+    # submission is worth offering; a multi-gigabyte FASTQ run is not, which
+    # is why the read pipelines leave batching at the base default.
+    supports_batch = True
+    max_batch_size = 5
+
     def run(self, ctx: RunContext) -> RunResult:
         fasta = ctx.input_dir / self.input_filename
 
