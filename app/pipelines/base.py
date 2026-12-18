@@ -109,7 +109,7 @@ class Pipeline(ABC):
 
     # -- sample context ----------------------------------------------------
 
-    sample_metadata: dict = {"fields": [], "required": []}
+    sample_metadata: dict = {"fields": []}
     """Questions Dharini asks about the sample itself, rather than knobs for
     the tools. A pipeline never reads the answers -- bwa does not care where a
     sample came from -- so they are declared here and published by
@@ -119,11 +119,13 @@ class Pipeline(ABC):
     decides what context it needs, and the form follows.
 
     Each `fields` entry carries `key`, `label` and `type`, where `type` names
-    the control Dharini renders rather than a storage type -- "state" and
-    "district" reuse its existing cascading pickers, which free text would
-    not, and which is why "text" is not enough for those two. `required`
-    lists the keys that must be filled; empty means nothing blocks a
-    submission, and requiring one later is a one-line change here."""
+    the control Dharini renders rather than a storage type: "select" asks for
+    a dropdown and the `key` says which list fills it, so `state` and
+    `district` reach the cascading pickers Dharini already has. Free text
+    there would give us "Karnataka", "karnataka", "KA" and "Karnatak" as four
+    different places. Each field carries its own `required` flag; nothing is
+    required today, and making one so is a one-word change here rather than a
+    frontend ticket."""
 
     supports_batch: bool = False
     """Whether Dharini may offer several files in one submission. Each file

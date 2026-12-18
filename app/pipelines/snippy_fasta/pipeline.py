@@ -70,13 +70,12 @@ class SnippyFastaPipeline(Pipeline):
 
     sample_metadata = {
         "fields": [
-            {"key": "state", "label": "State", "type": "state"},
-            {"key": "district", "label": "District", "type": "district"},
-            {"key": "collection_date", "label": "Collection date", "type": "date"},
-            {"key": "latitude", "label": "Latitude", "type": "number"},
-            {"key": "longitude", "label": "Longitude", "type": "number"},
+            {"key": "state", "label": "State", "type": "select", "required": False},
+            {"key": "district", "label": "District", "type": "select", "required": False},
+            {"key": "collection_date", "label": "Collection date", "type": "date", "required": False},
+            {"key": "latitude", "label": "Latitude", "type": "number", "required": False},
+            {"key": "longitude", "label": "Longitude", "type": "number", "required": False},
         ],
-        "required": [],
     }
 
     # An assembly is small and finishes in seconds, so several in one
