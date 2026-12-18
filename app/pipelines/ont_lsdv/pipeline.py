@@ -280,6 +280,16 @@ class OntLsdvPipeline(Pipeline):
         },
     }
 
+    sample_metadata = {
+        "fields": [
+            {"key": "state", "label": "State", "type": "select", "required": False},
+            {"key": "district", "label": "District", "type": "select", "required": False},
+            {"key": "collection_date", "label": "Collection date", "type": "date", "required": False},
+            {"key": "latitude", "label": "Latitude", "type": "number", "required": False},
+            {"key": "longitude", "label": "Longitude", "type": "number", "required": False},
+        ],
+    }
+
     def run(self, ctx: RunContext) -> RunResult:
         with ctx.stage("prepare"):
             reference = common.prepare_reference(ctx)
