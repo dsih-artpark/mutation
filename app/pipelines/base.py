@@ -1,9 +1,9 @@
 """The Pipeline contract.
 
-Three declarations and one method. Everything the platform needs to accept a
-run, validate it, show progress, store results and notify Dharini is derived
-from these -- which is why adding a pipeline requires no API, no frontend and
-no database changes.
+A handful of declarations and one method. Everything the platform needs to
+accept a run, validate it, show progress, store results and notify Dharini is
+derived from these -- which is why adding a pipeline requires no API, no
+frontend and no database changes.
 """
 
 from __future__ import annotations
@@ -107,6 +107,34 @@ class Pipeline(ABC):
     leaves the base's shared empty dict alone or overrides the attribute
     entirely, so there is no aliasing hazard to guard against."""
 
+    # -- sample context ----------------------------------------------------
+
+    sample_metadata: dict = {"fields": []}
+    """Questions Dharini asks about the sample itself, rather than knobs for
+    the tools. A pipeline never reads the answers -- bwa does not care where a
+    sample came from -- so they are declared here and published by
+    `describe()`, and Dharini stores what the user types beside its own sample
+    records rather than sending it back to this service. Declaring them here
+    anyway is what keeps the question list a backend change: the analysis
+    decides what context it needs, and the form follows.
+
+    Each `fields` entry carries `key`, `label` and `type`, where `type` names
+    the control Dharini renders rather than a storage type: "select" asks for
+    a dropdown and the `key` says which list fills it, so `state` and
+    `district` reach the cascading pickers Dharini already has. Free text
+    there would give us "Karnataka", "karnataka", "KA" and "Karnatak" as four
+    different places. Each field carries its own `required` flag; nothing is
+    required today, and making one so is a one-word change here rather than a
+    frontend ticket."""
+
+    supports_batch: bool = False
+    """Whether Dharini may offer several files in one submission. Each file
+    still becomes its own run: the one-run-one-input shape is unchanged, and
+    worker concurrency decides how many execute at once."""
+
+    max_batch_size: int = 0
+    """Files per submission while `supports_batch` is true."""
+
     # -- execution ---------------------------------------------------------
 
     @abstractmethod
@@ -163,4 +191,7 @@ class Pipeline(ABC):
                 }
                 for key, extra in self.extra_inputs.items()
             },
+            "sample_metadata": self.sample_metadata,
+            "supports_batch": self.supports_batch,
+            "max_batch_size": self.max_batch_size,
         }

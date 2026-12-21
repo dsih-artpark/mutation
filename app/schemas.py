@@ -190,3 +190,6 @@ class PipelineOut(BaseModel):
     stages: list[str]
     params_schema: dict
     extra_inputs: dict = {}
+    sample_metadata: dict = {"fields": []}
+    supports_batch: bool = False
+    max_batch_size: int = 0
