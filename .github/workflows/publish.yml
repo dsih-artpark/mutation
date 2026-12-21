@@ -29,11 +29,51 @@ env:
   IMAGE: dsihartpark/dharini-mutation-pipeline
 
 jobs:
+  # A release tag points at a commit that has already been through the suite
+  # twice: on its pull request and in this workflow's run for the merge to main.
+  # A third run only delays the release, so on a tag this checks for that main
+  # run and skips the tests if it passed.
+  #
+  # Anything it cannot confirm runs the tests: a tag on a commit that never
+  # reached main, a main run that failed or was cancelled by a later merge, an
+  # API error. Branch pushes and manual runs always run them.
+  already-tested:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - id: check
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          n=$(gh api "repos/$REPO/actions/workflows/publish.yml/runs?branch=main&event=push&status=success&head_sha=$SHA" \
+                --jq '.total_count') || n=0
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$SHA already passed the tests on main; not running them again."
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "No successful main run for $SHA: running the tests."
+          fi
+
   test:
+    needs: already-tested
+    if: needs.already-tested.outputs.passed != 'true'
     uses: ./.github/workflows/tests.yml
 
   publish:
-    needs: test
+    needs: [already-tested, test]
+    # A skipped `test` is only acceptable when already-tested said why.
+    if: >-
+      ${{ !cancelled()
+          && needs.already-tested.result == 'success'
+          && (needs.test.result == 'success'
+              || (needs.test.result == 'skipped' && needs.already-tested.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
     environment: publish
     steps:

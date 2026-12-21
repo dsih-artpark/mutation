@@ -121,8 +121,57 @@ create a new empty database.
 | Event | Result |
 | --- | --- |
 | Merge to `main` | After the tests pass, `:sha-<commit>` and `:edge` are pushed |
-| Tag `vX.Y.Z` | `:X.Y.Z`, `:X.Y` and `:latest` are pushed |
+| Tag `vX.Y.Z` | `:X.Y.Z`, `:X.Y` and `:latest` are pushed. The tests are skipped when that commit already passed them on `main`, and run otherwise |
 | Dockerfile or manifest change | A maintainer runs the `images` workflow on the PR branch; it pushes the tool images and commits the refreshed `images.lock.json` |
+
+Nothing deploys automatically, and a merge never moves `:latest`. A server that
+deploys `latest` stays on the last release until the next tag is pushed, however
+much has merged since.
+
+### Cutting a release
+
+1. **Choose the version.** See what the last one was and what it would ship:
+
+   ```bash
+   git fetch origin --tags
+   git describe --tags --abbrev=0 origin/main     # e.g. v1.1.0
+   git log --oneline v1.1.0..origin/main          # everything the release includes
+   ```
+
+   | Bump | When | Example |
+   | --- | --- | --- |
+   | Patch | Fixes only; nothing Dharini sends or receives changes | `1.1.0` → `1.1.1` |
+   | Minor | New pipelines, stages, parameters or response fields: additions Dharini can ignore | `1.1.0` → `1.2.0` |
+   | Major | Anything Dharini has to adapt to: a removed or renamed field, a webhook contract change | `1.1.0` → `2.0.0` |
+
+2. **Tag the commit and push the tag.** Tag after that commit's `publish` run on
+   `main` has finished; tagging earlier works, but runs the tests again.
+
+   ```bash
+   git tag -a v1.2.0 origin/main -m "v1.2.0"
+   git push origin v1.2.0
+   ```
+
+3. **Wait for the tag's `publish` run to go green** under Actions, or with
+   `gh run watch`. It pushes `:1.2.0`, `:1.2` and `:latest`.
+
+4. **Optionally, write the GitHub release** with notes generated from the merged
+   pull requests: `gh release create v1.2.0 --generate-notes`.
+
+5. **Deploy** on the server, from the directory holding `deploy.sh`. Check first
+   that `GET /v1/queue` shows nothing running: a run in progress when the worker
+   restarts is lost and has to be resubmitted.
+
+   ```bash
+   ./deploy.sh 1.2.0
+   ./deploy.sh status
+   ```
+
+   Deploy the version, not `latest`. `./deploy.sh status` and `deploy.log` then
+   say which release is running, and `./deploy.sh 1.1.0` is the way back.
+
+A pushed tag is never moved or deleted: its image may already be running
+somewhere. If a release is wrong, fix it on `main` and release the next patch.
 
 The Docker Hub credentials, `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, are
 secrets of two environments, not repository secrets. `publish` releases them only
