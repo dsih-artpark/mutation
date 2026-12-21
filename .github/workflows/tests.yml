@@ -29,6 +29,51 @@ jobs:
       # discovery still finds every scope from a clean checkout.
       - run: make images-list
 
+  # Decides whether snippy-fasta has to run. It is the slowest job here, and on
+  # a pull request that only touches the docs or another pipeline it proves
+  # nothing new. Pushes (main and release tags, through publish.yml) and manual
+  # runs always run it.
+  #
+  # The list below is of paths that CANNOT affect it, rather than paths that
+  # can: anything not listed runs the job, so a new shared file is covered
+  # without anyone remembering to add it. tests/ is listed because the smoke run
+  # never reads it, and ont_lsdv and illumina_lsdv because a mistake in them
+  # that breaks the registry import fails `test`, which always runs.
+  #
+  # Every way this can go wrong -- a failed diff, an empty one, this job itself
+  # failing -- runs the job. snippy-fasta is a required check, and GitHub counts
+  # a skipped job as passed, so skipping has to be the case that needs proof.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      snippy-fasta: ${{ steps.diff.outputs.snippy_fasta }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          UNRELATED: '^(docs/|deploy/|tests/|app/pipelines/(ont_lsdv|illumina_lsdv)/|\.github/ISSUE_TEMPLATE/|LICENSE$|NOTICE$)|\.md$'
+        run: |
+          run() { echo "snippy_fasta=true" >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
+
+          [ "$EVENT" = pull_request ] || run "Not a pull request: running snippy-fasta."
+          changed=$(git diff --name-only "$BASE...$HEAD") || run "Could not diff the pull request: running snippy-fasta."
+          [ -n "$changed" ] || run "Empty diff: running snippy-fasta."
+
+          relevant=$(grep -vE "$UNRELATED" <<<"$changed" || true)
+          if [ -n "$relevant" ]; then
+            run "$(printf 'Running snippy-fasta for:\n%s' "$relevant")"
+          fi
+
+          echo "snippy_fasta=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::No change can affect snippy-fasta; skipping it."
+
   # The pipeline no developer machine could run, until vcflib was pinned. It
   # now runs anywhere, including Apple Silicon -- but this stays, because a
   # hosted amd64 runner is the closest thing to the production host and because
@@ -40,6 +85,10 @@ jobs:
   # picked it up. A test decided by hardware lottery is worse than one that
   # fails honestly.
   snippy-fasta:
+    needs: changes
+    # !cancelled() so that a failed `changes` job runs this rather than skipping
+    # it: its output is then empty, which is not 'false'.
+    if: ${{ !cancelled() && needs.changes.outputs.snippy-fasta != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

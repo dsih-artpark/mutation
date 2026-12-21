@@ -535,6 +535,22 @@ restarts the stack, waits for `/health`, and rolls back if it does not come up.
 - **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — install, configure, upgrade, roll back, and run migrations on any Docker host.
 - **[docs/deploy-aws-ec2.md](docs/deploy-aws-ec2.md)** — the AWS setup: instance sizing, S3 bucket and policy, IAM, security group.
 
+### Releasing a version
+
+A merge to `main` publishes `:sha-<commit>` and `:edge`, never `:latest`. A
+release is a `vX.Y.Z` tag:
+
+```bash
+git fetch origin --tags
+git log --oneline "$(git describe --tags --abbrev=0 origin/main)"..origin/main   # what it ships
+git tag -a v1.2.0 origin/main -m "v1.2.0"
+git push origin v1.2.0          # CI pushes :1.2.0, :1.2 and :latest
+```
+
+Then, once that run is green, on the server: `./deploy.sh 1.2.0`. Choosing the
+version number, checking the queue first, and rolling back are in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#cutting-a-release).
+
 ## Operations
 
 ### Sizing
@@ -962,6 +978,14 @@ The S3 tests have no `minio` service in CI today, so they still skip there;
 `REQUIRE_S3=1` is what would turn that into a failure once one is added, and
 is the flag to set locally when you actually want to know `S3Store` works
 rather than assume it.
+
+CI does not run every job every time. On a pull request, the `snippy-fasta`
+end-to-end job is skipped when every changed file is one that cannot affect it:
+docs, Markdown, `tests/`, `deploy/`, or the `ont_lsdv` and `illumina_lsdv`
+pipelines. Anything else, including a file nobody thought to list, runs it. On a
+release tag, the suite is skipped when the tagged commit already passed it on
+`main`. The rules and their reasons are in the comments of
+`.github/workflows/tests.yml` and `publish.yml`.
 
 Those tests start sibling containers through the mounted socket, which is the
 same mechanism the worker uses, so running the suite inside a container tests the
